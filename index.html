@@ -230,9 +230,10 @@ let bufs=[],sung=[],inst=null;
 const PRE=.1;
 const ready=(async()=>{try{const load=(u,d)=>fetch(u).then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(a=>d.decodeAudioData(a)).catch(()=>null);
  bufs=await Promise.all(LINES.map((_,i)=>load('voice/'+(i+1)+'.wav',new OfflineAudioContext(1,1,22050))));
- note.textContent='Se acordează vocea…';await new Promise(r=>setTimeout(r,30));
+ const instP=renderInstrumental();// the worker composes while the main thread tunes the voice
+ await new Promise(r=>setTimeout(r,30));
  sung=bufs.map((b,k)=>{if(!b)return null;try{return sing(b,TUNES[k])}catch(e){return b}});
- note.textContent='Se compune melodia…';inst=await renderInstrumental()}catch(e){console.error(e)}
+ inst=await instP}catch(e){console.error(e)}
  const n=bufs.filter(Boolean).length;note.textContent=!inst?'Browserul ăsta nu poate reda melodia.':n===LINES.length?'Gata. Merge în orice browser, și pe telefon.':n?'Lipsesc câteva fișiere de voce.':'Vocea nu s-a încărcat, textul apare doar pe ecran.'})();
 function voice(t,b){const hp=ctx.createBiquadFilter(),pk=ctx.createBiquadFilter(),cp=ctx.createDynamicsCompressor(),g=ctx.createGain();
  hp.type='highpass';hp.frequency.value=110;pk.type='peaking';pk.frequency.value=3000;pk.gain.value=4;cp.threshold.value=-24;cp.ratio.value=4;g.gain.value=1.2;
