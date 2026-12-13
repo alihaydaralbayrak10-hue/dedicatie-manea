@@ -103,7 +103,7 @@ function pan(n,p){const s=ctx.createStereoPanner();s.pan.value=p;n.connect(s);re
 function dspWorker(){onmessage=e=>{
 const{SR,SIX,INTRO,END,PRE,LEN,CH,MEL,DR,BASS,D,EB}=e.data,BAR=16*SIX,n=Math.ceil(LEN*SR),TAU=2*Math.PI,N=m=>440*2**((m-69)/12),rnd=()=>Math.random()*2-1;
 const L=new Float32Array(n),R=new Float32Array(n),RV=new Float32Array(n),DL=new Float32Array(n);
-const buf=s=>new Float32Array(Math.ceil(s*SR)),E=(t,a,h,r)=>t<a?t/a:t<a+h?1:Math.exp(-(t-a-h)*6.9/r),tri=p=>1-4*Math.abs(p-.5);
+const buf=s=>new Float32Array(Math.ceil(s*SR)),E=(t,a,h,r)=>t<a?t/a:t<a+h?1:t>a+h+r?0:Math.exp(-(t-a-h)*6.9/r),tri=p=>1-4*Math.abs(p-.5);
 const blep=(t,dt)=>t<dt?(t/=dt,t+t-t*t-1):t>1-dt?(t=(t-1)/dt,t*t+t+t+1):0;
 function put(b,t,pn,dry,rev,dly){const i0=Math.round(t*SR),a=(pn+1)*Math.PI/4,gl=Math.cos(a)*dry,gr=Math.sin(a)*dry;
  for(let j=0;j<b.length;j++){const i=i0+j;if(i<0)continue;if(i>=n)break;const x=b[j];L[i]+=x*gl;R[i]+=x*gr;RV[i]+=x*rev;DL[i]+=x*dly}}
@@ -143,8 +143,8 @@ function stab(t,ch){const b=buf(.15),lp=BQ('lp',5200,2),o=[];ch.forEach(m=>[-5,5
 let lastF=0;
 function lead(t,m,len){const f0=N(m),long=len>SIX*2.5,from=long?f0*2**(2/12):(lastF&&Math.abs(Math.log2(lastF/f0))<.4?lastF:f0);lastF=f0;
  const b=buf(len+.2),lp=BQ('lp',4300,.7),pk=BQ('pk',1250,.9,5),gl=long?.055:.03,dts=[-14,0,14].map(c=>2**(c/1200)),ph=[Math.random(),Math.random(),Math.random(),0],vr=Math.max(.01,Math.min(.35,len)-.12);
- for(let i=0;i<b.length;i++){const tt=i/SR;let f=f0*(from/f0)**Math.max(0,1-tt/gl);
-  if(long&&tt>.12)f*=2**(20*Math.min(1,(tt-.12)/vr)*Math.sin(TAU*5.4*tt)/1200);
+ let f=from;for(let i=0;i<b.length;i++){const tt=i/SR;
+  if(!(i&15)){f=f0*(from/f0)**Math.max(0,1-tt/gl);if(long&&tt>.12)f*=2**(20*Math.min(1,(tt-.12)/vr)*Math.sin(TAU*5.4*tt)/1200)}
   let s=0;for(let k=0;k<3;k++){ph[k]+=f*dts[k]/SR;ph[k]-=Math.floor(ph[k]);const x=ph[k]*TL,xi=x|0;s+=(ORG[xi]+(ORG[xi+1]-ORG[xi])*(x-xi))*.33}
   const dq=f/2/SR;ph[3]+=dq;if(ph[3]>=1)ph[3]-=1;s+=((ph[3]<.5?1:-1)+blep(ph[3],dq)-blep((ph[3]+.5)%1,dq))*.22;
   b[i]=pk.run(lp.run(s))*E(tt,.018,Math.max(.01,len-.03),.13)*.095}
