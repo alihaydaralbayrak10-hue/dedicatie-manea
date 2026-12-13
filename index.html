@@ -218,7 +218,7 @@ function plan(){const intro=INTRO*SIX;let vt=intro;const cues=LINES.map((txt,k)=
  const main=Math.max(128,Math.ceil((vt-intro+BAR)/(4*BAR))*64),end=INTRO+main;return{cues,end,len:end*SIX+3.2}}
 function arrange(c,t0){const out=graph(c),p=plan();vocWin=p.cues.map(q=>[t0+q.at,t0+q.at+q.d]);
  p.cues.forEach(q=>{if(q.b)voice(t0+q.at,q.b);mus.gain.setTargetAtTime(.7,t0+q.at-.06,.04);mus.gain.setTargetAtTime(1,t0+q.at+q.d+.05,.3)});
- for(let s=0;s<p.end;s++)sched(s,t0+s*SIX);finale(t0+p.end*SIX);return{out,p}}
+ return{out,p}}
 
 /* ============ playback ============ */
 let live=null,anal=null,timers=[],playing=false;
@@ -238,8 +238,11 @@ async function play(){stop();const btn=$('#play');btn.disabled=true;await ready;
  timers.push(setTimeout(()=>{if(live===c)stop()},(p.len+lead)*1000))}
 function stop(){timers.forEach(clearTimeout);timers=[];playing=false;stage.classList.remove('on');if(live){live.close().catch(()=>{});live=null}}
 
-async function render(){const sr=44100,p=plan(),off=new OfflineAudioContext(2,Math.ceil((p.len+.2)*sr),sr);const{out}=arrange(off,.1);out.connect(off.destination);
- const b=await off.startRendering();let pk=0;for(let k=0;k<2;k++){const d=b.getChannelData(k);for(let i=0;i<d.length;i++)pk=Math.max(pk,Math.abs(d[i]))}
+async function render(){const sr=44100,t0=.1,p=plan(),off=new OfflineAudioContext(2,Math.ceil((p.len+.2)*sr),sr);const{out}=arrange(off,t0);out.connect(off.destination);
+ // schedule one bar ahead while rendering: creating every node up front made rendering take 40s+
+ let s=0;const upto=n=>{for(;s<Math.min(n,p.end);s++)sched(s,t0+s*SIX);if(s===p.end&&!upto.done){upto.done=1;finale(t0+p.end*SIX)}};
+ upto(32);for(let k=1;k*16<p.end;k++)off.suspend(t0+k*BAR).then(()=>{upto((k+2)*16);off.resume()});
+ const t1=performance.now(),b=await off.startRendering();console.log('[dedicatie] render',Math.round(performance.now()-t1),'ms');let pk=0;for(let k=0;k<2;k++){const d=b.getChannelData(k);for(let i=0;i<d.length;i++)pk=Math.max(pk,Math.abs(d[i]))}
  if(pk)for(let k=0;k<2;k++){const d=b.getChannelData(k);for(let i=0;i<d.length;i++)d[i]*=.9/pk}
  return{b,p}}
 function wav(buf){const ch=buf.numberOfChannels,n=buf.length,ab=new ArrayBuffer(44+n*ch*2),v=new DataView(ab),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
