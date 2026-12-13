@@ -257,7 +257,7 @@ function money(n){for(let i=0;i<n;i++){const b=document.createElement('div');b.c
 const fft=new Uint8Array(32);
 function viz(){if(anal&&playing){anal.getByteFrequencyData(fft);bars.forEach((e,i)=>e.style.height=4+fft[i+1]/255*40+'px');requestAnimationFrame(viz)}else bars.forEach(e=>e.style.height='4px')}
 async function play(){stop();const btn=$('#play');btn.disabled=true;await ready;btn.disabled=false;
- if(!inst)return;const c=new (window.AudioContext||window.webkitAudioContext)();live=c;await c.resume();
+ if(!inst)return;const c=new (window.AudioContext||window.webkitAudioContext)();live=c;await c.resume();if(live!==c)return;
  const lead=.05+PRE,{out,p}=mixdown(c,c.currentTime+.05,inst);anal=c.createAnalyser();anal.fftSize=64;out.connect(anal);anal.connect(c.destination);
  playing=true;stage.classList.add('on');show('♪ ♫ ♪');viz();
  p.cues.forEach(q=>timers.push(setTimeout(()=>show(q.txt),(q.at+lead)*1000)));
