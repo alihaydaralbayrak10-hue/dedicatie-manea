@@ -132,9 +132,10 @@ function bass(t,m,len){const b=buf(len+.12),lp=BQ('lp',900,3),dt=N(m)/SR;let ph=
  for(let i=0;i<b.length;i++){const tt=i/SR;if(!(i&31))lp.set(220+680*Math.exp(-tt*12));ph+=dt;if(ph>=1)ph-=1;
   b[i]=(lp.run(2*ph-1-blep(ph,dt))+Math.sin(TAU*ph)*1.4)*E(tt,.006,len*.55,len*.45+.05)*.3}
  put(b,t,0,1,0,0)}
-function pad(t,ch,len){const b1=buf(len+.75),b2=buf(len+.75),l1=BQ('lp',1500,.7),l2=BQ('lp',1500,.7),o=[];ch.forEach(m=>[-8,8].forEach(c=>o.push([N(m)*2**(c/1200)/SR,Math.random(),c<0])));
+function pad(t,ch,len){const b1=buf(len+.75),b2=buf(len+.75),l1=BQ('lp',1500,.7),l2=BQ('lp',1500,.7),m=ch.length,dl=new Float64Array(m),dr=new Float64Array(m),pl=new Float64Array(m),pr=new Float64Array(m);
+ for(let k=0;k<m;k++){dl[k]=N(ch[k])*2**(-8/1200)/SR;dr[k]=N(ch[k])*2**(8/1200)/SR;pl[k]=Math.random();pr[k]=Math.random()}
  for(let i=0;i<b1.length;i++){const e=E(i/SR,.4,Math.max(.05,len-.55),.7)*.014;let s1=0,s2=0;
-  for(const v of o){v[1]+=v[0];if(v[1]>=1)v[1]-=1;const x=2*v[1]-1-blep(v[1],v[0]);if(v[2])s1+=x;else s2+=x}
+  for(let k=0;k<m;k++){let p=pl[k]+dl[k];if(p>=1)p-=1;pl[k]=p;s1+=2*p-1-blep(p,dl[k]);p=pr[k]+dr[k];if(p>=1)p-=1;pr[k]=p;s2+=2*p-1-blep(p,dr[k])}
   b1[i]=l1.run(s1)*e;b2[i]=l2.run(s2)*e}
  put(b1,t,-.45,.8,.8,0);put(b2,t,.45,.8,.8,0)}
 function stab(t,ch){const b=buf(.15),lp=BQ('lp',5200,2),o=[];ch.forEach(m=>[-5,5].forEach(c=>o.push([N(m+12)*2**(c/1200)/SR,Math.random()])));
@@ -163,9 +164,9 @@ function sched(s,t){const hu=()=>t+(Math.random()-.5)*.008,ve=x=>x*(.86+Math.ran
 for(let s=0;s<END;s++){sched(s,PRE+s*SIX);if(s%32===31)postMessage({pct:Math.round(s/END*85)})}
 {const t=PRE+END*SIX;doum(t,1.15);crash(t);bass(t,38,1.4);pad(t,D,2.2);lead(t,74,1.6);lead(t,62,1.6)}
 /* ping-pong echo: first repeat left, second right, fed back through a lowpass */
-{const Dn=Math.round(SIX*3*SR),hp=BQ('hp',300,.7),a=new Float32Array(n),b=new Float32Array(n),k=1-Math.exp(-TAU*3200/SR),pa=.25*Math.PI/4,pb=1.75*Math.PI/4;let z=0;
+{const Dn=Math.round(SIX*3*SR),hp=BQ('hp',300,.7),a=new Float32Array(n),b=new Float32Array(n),k=1-Math.exp(-TAU*3200/SR),al=Math.cos(.25*Math.PI/4),ar=Math.sin(.25*Math.PI/4),bl=Math.cos(1.75*Math.PI/4),br=Math.sin(1.75*Math.PI/4);let z=0;
  for(let i=0;i<n;i++)DL[i]=hp.run(DL[i]);
- for(let i=Dn;i<n;i++){b[i]=a[i-Dn];z+=k*(DL[i-Dn]+b[i-Dn]*.34-z);a[i]=z;L[i]+=a[i]*Math.cos(pa)+b[i]*Math.cos(pb);R[i]+=a[i]*Math.sin(pa)+b[i]*Math.sin(pb)}}
+ for(let i=Dn;i<n;i++){const y=a[i-Dn];b[i]=y;z+=k*(DL[i-Dn]+b[i-Dn]*.34-z);a[i]=z;L[i]+=z*al+y*bl;R[i]+=z*ar+y*br}}
 /* reverb: Schroeder/Freeverb-style combs + allpasses, slightly different per side for width */
 {const rev=(off,out)=>{const cs=[1116,1188,1277,1356,1422,1491].map(d=>({b:new Float32Array(d+off),i:0,z:0})),as=[556,441,341].map(d=>({b:new Float32Array(d+off),i:0})),hp=BQ('hp',250,.7);
   for(let i=0;i<n;i++){const x=RV[i]*.02;let y=0;for(const c of cs){const o=c.b[c.i];c.z=o*.75+c.z*.25;c.b[c.i]=x+c.z*.86;if(++c.i===c.b.length)c.i=0;y+=o}
