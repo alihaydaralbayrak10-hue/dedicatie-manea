@@ -85,11 +85,10 @@ const BASS=[[0,0,3],[3,0,1],[6,7,2],[8,0,3],[11,0,1],[14,12,2]];
 let ctx,mus,mix,verb,ping,noise,organ,lastF=0;
 function graph(c){ctx=c;lastF=0;
  const comp=c.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=3;comp.attack.value=.006;comp.release.value=.2;
- const sat=c.createWaveShaper(),cv=new Float32Array(2048);for(let i=0;i<2048;i++){const x=i/1023.5-1;cv[i]=Math.tanh(1.4*x)/Math.tanh(1.4)}sat.curve=cv;
  const air=c.createBiquadFilter();air.type='highshelf';air.frequency.value=8000;air.gain.value=2.5;
  const lim=c.createDynamicsCompressor();lim.threshold.value=-2;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.08;
  const out=c.createGain();out.gain.value=.92;
- mix=c.createGain();mix.connect(comp);comp.connect(sat);sat.connect(air);air.connect(lim);lim.connect(out);
+ mix=c.createGain();mix.connect(comp);comp.connect(air);air.connect(lim);lim.connect(out);
  mus=c.createGain();mus.connect(mix);
  verb=c.createConvolver();const len=c.sampleRate*2.3|0,ir=c.createBuffer(2,len,c.sampleRate);
  for(let k=0;k<2;k++){const d=ir.getChannelData(k);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len)**3.5*(i<c.sampleRate*.012?i/(c.sampleRate*.012):1)}
@@ -201,12 +200,13 @@ function sing(buf,mel){
  let pk=0;for(let i=0;i<y.length;i++)pk=Math.max(pk,Math.abs(y[i]));const k2=pk?.9/pk:1;for(let i=0;i<y.length;i++)y[i]*=k2;
  const ob=new AudioBuffer({length:y.length,numberOfChannels:1,sampleRate:sr});ob.copyToChannel(y,0);return ob}
 
-let bufs=[],sung=[];
+let bufs=[],sung=[],song=null;
 const ready=(async()=>{try{const dc=new OfflineAudioContext(1,1,22050);
  bufs=await Promise.all(LINES.map((_,i)=>fetch('voice/'+(i+1)+'.wav').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(a=>dc.decodeAudioData(a)).catch(()=>null)))}catch(e){bufs=[]}
  note.textContent='Se acordează vocea…';await new Promise(r=>setTimeout(r,30));
  sung=bufs.map((b,k)=>{if(!b)return null;try{return sing(b,TUNES[k])}catch(e){return b}});
- const n=bufs.filter(Boolean).length;note.textContent=n===LINES.length?'Gata. Merge în orice browser, și pe telefon.':n?'Lipsesc câteva fișiere de voce.':'Vocea nu s-a încărcat, textul apare doar pe ecran.'})();
+ note.textContent='Se pregătește melodia…';try{song=await render()}catch(e){song=null}
+ const n=bufs.filter(Boolean).length;note.textContent=!song?'Browserul ăsta nu poate reda melodia.':n===LINES.length?'Gata. Merge în orice browser, și pe telefon.':n?'Lipsesc câteva fișiere de voce.':'Vocea nu s-a încărcat, textul apare doar pe ecran.'})();
 function voice(t,b){const hp=ctx.createBiquadFilter(),pk=ctx.createBiquadFilter(),cp=ctx.createDynamicsCompressor(),g=ctx.createGain();
  hp.type='highpass';hp.frequency.value=110;pk.type='peaking';pk.frequency.value=3000;pk.gain.value=4;cp.threshold.value=-24;cp.ratio.value=4;g.gain.value=1.2;
  hp.connect(pk);pk.connect(cp);cp.connect(g);g.connect(mix);
@@ -229,14 +229,19 @@ function money(n){for(let i=0;i<n;i++){const b=document.createElement('div');b.c
 const fft=new Uint8Array(32);
 function viz(){if(anal&&playing){anal.getByteFrequencyData(fft);bars.forEach((e,i)=>e.style.height=4+fft[i+1]/255*40+'px');requestAnimationFrame(viz)}else bars.forEach(e=>e.style.height='4px')}
 async function play(){stop();const btn=$('#play');btn.disabled=true;await ready;btn.disabled=false;
- const c=new (window.AudioContext||window.webkitAudioContext)();live=c;await c.resume();
- const lead=.4,{out,p}=arrange(c,c.currentTime+lead);anal=c.createAnalyser();anal.fftSize=64;out.connect(anal);anal.connect(c.destination);
+ if(!song)return;const c=new (window.AudioContext||window.webkitAudioContext)();live=c;await c.resume();
+ // the song is pre-rendered (render() at load): live synthesis of thousands of nodes stuttered
+ const lead=.15,p=song.p,src=c.createBufferSource();src.buffer=song.b;anal=c.createAnalyser();anal.fftSize=64;src.connect(anal);anal.connect(c.destination);src.start(c.currentTime+.05);
  playing=true;stage.classList.add('on');show('♪ ♫ ♪');viz();
  p.cues.forEach(q=>timers.push(setTimeout(()=>show(q.txt),(q.at+lead)*1000)));
  timers.push(setTimeout(()=>{playing=false;stage.classList.remove('on')},(p.end*SIX+lead+1.5)*1000));
  timers.push(setTimeout(()=>{if(live===c)stop()},(p.len+lead)*1000))}
 function stop(){timers.forEach(clearTimeout);timers=[];playing=false;stage.classList.remove('on');if(live){live.close().catch(()=>{});live=null}}
 
+async function render(){const sr=44100,p=plan(),off=new OfflineAudioContext(2,Math.ceil((p.len+.2)*sr),sr);const{out}=arrange(off,.1);out.connect(off.destination);
+ const b=await off.startRendering();let pk=0;for(let k=0;k<2;k++){const d=b.getChannelData(k);for(let i=0;i<d.length;i++)pk=Math.max(pk,Math.abs(d[i]))}
+ if(pk)for(let k=0;k<2;k++){const d=b.getChannelData(k);for(let i=0;i<d.length;i++)d[i]*=.9/pk}
+ return{b,p}}
 function wav(buf){const ch=buf.numberOfChannels,n=buf.length,ab=new ArrayBuffer(44+n*ch*2),v=new DataView(ab),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
  w(0,'RIFF');v.setUint32(4,36+n*ch*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,ch,true);
  v.setUint32(24,buf.sampleRate,true);v.setUint32(28,buf.sampleRate*ch*2,true);v.setUint16(32,ch*2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*ch*2,true);
@@ -244,8 +249,7 @@ function wav(buf){const ch=buf.numberOfChannels,n=buf.length,ab=new ArrayBuffer(
  for(let i=0;i<n;i++)for(let k=0;k<ch;k++){const x=Math.max(-1,Math.min(1,d[k][i]));v.setInt16(o,x<0?x*32768:x*32767,true);o+=2}
  return new Blob([ab],{type:'audio/wav'})}
 async function download(){const btn=$('#dl'),label=btn.textContent;btn.disabled=true;btn.textContent='Se pregătește…';
- try{await ready;const sr=44100,p=plan(),off=new OfflineAudioContext(2,Math.ceil((p.len+.2)*sr),sr);const{out}=arrange(off,.1);out.connect(off.destination);
-  const buf=await off.startRendering(),url=URL.createObjectURL(wav(buf)),a=document.createElement('a');a.href=url;a.download='dedicatie-alex-popescu.wav';document.body.append(a);a.click();a.remove();
+ try{await ready;if(!song)throw 0;const buf=song.b,url=URL.createObjectURL(wav(buf)),a=document.createElement('a');a.href=url;a.download='dedicatie-alex-popescu.wav';document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000)}catch(e){note.textContent='Nu am putut face fișierul audio în browserul ăsta.'}
  btn.disabled=false;btn.textContent=label}
 
